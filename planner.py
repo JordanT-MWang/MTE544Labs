@@ -27,34 +27,67 @@ class planner:
 
     def initTrajectoryPlanner(self):
 
+        self.m_utilites = mapManipulator(
+            filename_=self.mapName,
+            laser_sig=0.35
+        )
 
-        # TODO PART 5 Create the cost-map, the laser_sig is 
-        # the standard deviation for the gausiian for which
-        # the mean is located on the occupant grid. 
-        self.m_utilites=mapManipulator(laser_sig=...)
-            
-        self.costMap=self.m_utilites.make_likelihood_field()
+        self.costMap = self.m_utilites.make_likelihood_field()
+
+        # Treat unknown and occupied map cells as blocked
+        raw_map = self.m_utilites.getMap()
+        self.costMap[raw_map < 250] = 1.0
         
 
     def trajectory_planner(self, startPoseCart, endPoseCart):
 
+        # Convert world coordinates into map cells
+        startPose = self.m_utilites.position_2_cell(startPoseCart)
+        endPose = self.m_utilites.position_2_cell(endPoseCart)
 
-        # This is to convert the cartesian coordinates into the 
-        # the pixel coordinates of the map image, remmember,
-        # the cost-map is in pixels. You can by the way, convert the pixels
-        # to the cartesian coordinates and work by that index, the a_star finds
-        # the path regardless. 
-        startPose=self.m_utilites.position_2_cell(startPoseCart)
-        endPose=self.m_utilites.position_2_cell(endPoseCart)
-        
-        # TODO PART 5 convert the cell pixels into the cartesian coordinates
-        
-        Path = list(map(...))
+        # Check that start and goal are valid
+        height, width = self.costMap.shape
 
+        print("Start world coordinates:", startPoseCart)
+        print("Goal world coordinates:", endPoseCart)
 
+        for name, (x, y) in [
+            ("Start", startPose),
+            ("Goal", endPose)
+        ]:
 
-        # TODO PART 5 return the path as list of [x,y]
-        return ...
+            print(f"{name} pixel coordinates: ({x}, {y})")
+
+            if not (0 <= x < width and 0 <= y < height):
+                print(f"{name} is outside the map")
+                return []
+
+            print(f"{name} raw pixel: {self.m_utilites.getMap()[y, x]}")
+            print(f"{name} obstacle cost: {self.costMap[y, x]:.4f}")
+
+            if self.costMap[y, x] > 0.8:
+                print(f"{name} is blocked")
+                return []
+
+        # Run A* path planning
+        pixel_path = search(
+            self.costMap,
+            startPose,
+            endPose
+        )
+
+        # Check whether a complete path was found
+        if not pixel_path or pixel_path[-1] != endPose:
+            print("No valid path found")
+            return []
+
+        # Convert map cells back into world coordinates
+        Path = [
+            list(self.m_utilites.cell_2_position(cell))
+            for cell in pixel_path
+        ]
+
+        return Path
 
 
 

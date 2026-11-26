@@ -1,0 +1,2 @@
+heuristic,start_x,start_y,goal_x,goal_y,final_x,final_y,planned_waypoints,planned_length_m,actual_length_m,final_goal_error_m,final_waypoint_error_m,within_goal_0_10m,recorded_duration_s,odom_frame,goal_frame,plan_frame,extra_goals,changed_path_messages
+euclidean,,,,,,,0,,,,,,,odom,,,0,0

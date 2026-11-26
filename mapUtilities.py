@@ -118,29 +118,21 @@ class mapManipulator(Node):
 
 
     def read_description(self, filenameYAML):
-        import re
 
-        # Open and read the YAML file
+        import yaml
+
+        # Load the map metadata
         with open(filenameYAML, 'r') as file:
-            yaml_content = file.readlines()
+            metadata = yaml.safe_load(file)
 
-            # Extract the desired fields
-            threshold = None
-            origin_x = None
-            origin_y = None
-            resolution = None
+        # Extract map parameters
+        origin_x = float(metadata["origin"][0])
+        origin_y = float(metadata["origin"][1])
 
-            for line in yaml_content:
-                if 'occupied_thresh' in line:
-                    threshold = float(re.findall(r'\d+\.\d+', line)[0])
-                elif 'origin' in line:
-                    origin_values = re.findall(r'-?\d+\.\d+', line)
-                    origin_x = float(origin_values[0])
-                    origin_y = float(origin_values[1])
-                elif 'resolution' in line:
-                    resolution = float(re.findall(r'\d+\.\d+', line)[0])
+        resolution = float(metadata["resolution"])
+        threshold = float(metadata["occupied_thresh"])
+
         return origin_x, origin_y, resolution, threshold
-
 
     def getOrigin(self):
         return np.array([self.o_x, self.o_y])
@@ -149,48 +141,71 @@ class mapManipulator(Node):
         return self.res
     
     def cell_2_position(self, pix):
-        i,j= pix
-        return self.o_x + i*self.getResolution(),    (self.height - j) * self.getResolution()  + self.o_y  
-    
-    
+
+        i, j = pix
+
+        x = self.o_x + (i + 0.5) * self.res
+
+        y = self.o_y + (
+            self.height - j - 0.5
+        ) * self.res
+
+        return x, y
+
+
     def position_2_cell(self, pos):
-        x,y = pos
-        return floor( (-self.o_x + x)/self.getResolution()), -floor( -self.height + (-self.o_y + y)/self.getResolution() )
+
+        x, y = pos
+
+        i = floor((x - self.o_x) / self.res)
+
+        j = self.height - 1 - floor(
+            (y - self.o_y) / self.res
+        )
+
+        return i, j
 
 
     def make_likelihood_field(self):
-        
-        image_array=self.image_array
 
-        from sklearn.neighbors import KDTree
-        
-        
+        from scipy.ndimage import distance_transform_edt
 
-        indices = np.where(image_array < 10)
-        
-        occupied_points = [self.cell_2_position([i, j]) for i, j in zip(indices[0], indices[1])]
-        all_positions = [self.cell_2_position([i, j]) for i in range(image_array.shape[0]) for j in range(image_array.shape[1])]
+        image_array = self.image_array
 
-        kdt=KDTree(occupied_points)
+        # Identify occupied cells
+        occupied = image_array < 10
 
-        dists=kdt.query(all_positions, k=1)[0][:]
-        probabilities=np.exp( -(dists**2) / (2*self.laser_sig**2))
-        
-        likelihood_field=probabilities.reshape(image_array.shape)
-        
-        likelihood_field_img=np.array(255-255*probabilities.reshape(image_array.shape), dtype=np.int32)
-        
-        self.likelihood_img=likelihood_field_img
-        
-        self.occ_points=np.array(occupied_points)
-        
-                
-        #self.plot_pgm_image(likelihood_field_img)
+        if not np.any(occupied):
+            raise ValueError("Map contains no occupied cells")
 
-        self.likelihood_field = likelihood_field
-        
-        return likelihood_field
-                
+        # Calculate distance to the nearest obstacle in metres
+        dists = distance_transform_edt(
+            ~occupied,
+            sampling=self.res
+        )
+
+        # Calculate Gaussian obstacle costs
+        probabilities = np.exp(
+            -(dists**2) / (2 * self.laser_sig**2)
+        )
+
+        # Generate the likelihood field image
+        self.likelihood_img = np.array(
+            255 - 255 * probabilities,
+            dtype=np.int32
+        )
+
+        # Store obstacle positions in world coordinates
+        rows, cols = np.where(occupied)
+
+        self.occ_points = np.array([
+            self.cell_2_position([col, row])
+            for row, col in zip(rows, cols)
+        ])
+
+        self.likelihood_field = probabilities
+
+        return self.likelihood_field
     
     def _numpy_to_data(self, data):
         """

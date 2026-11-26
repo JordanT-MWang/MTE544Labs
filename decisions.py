@@ -43,10 +43,10 @@ class decision_maker(Node):
         publishing_period=1/rate
 
         # TODO PART 5 choose your threshold
-        self.reachThreshold=...
+        self.reachThreshold = 0.10
 
         # TODO PART 5 your localization type
-        self.localizer=localization(...)
+        self.localizer = localization(rawSensors)
 
 
         
@@ -57,7 +57,14 @@ class decision_maker(Node):
         
         elif motion_type==TRAJECTORY_PLANNER:
             # TODO PART 5 Put the gains that you concluded from lab 2
-            self.controller=trajectoryController(...)      
+            self.controller = trajectoryController(
+                klp=0.2,
+                klv=0.0,
+                kli=0.0,
+                kap=0.8,
+                kav=0.0,
+                kai=0.0
+            )      
             self.planner=planner(TRAJECTORY_PLANNER)
         
         else:
@@ -76,15 +83,47 @@ class decision_maker(Node):
 
     # This is for the rviz2 interface
     def designPathFor(self, msg: PoseStamped):
-        
-        spin_once(self.localizer)
-        
-        if self.localizer.getPose() is  None:
-            print("waiting for odom msgs ....")
+
+        # Stop the robot before planning a new path
+        self.publisher.publish(Twist())
+        self.goal = None
+
+        spin_once(self.localizer, timeout_sec=0.1)
+
+        if self.localizer.getPose() is None:
+            print("Waiting for odometry messages...")
             return
-        
-        self.goal=self.planner.plan([self.localizer.getPose()[0], self.localizer.getPose()[1]],
-                                     [msg.pose.position.x, msg.pose.position.y])
+
+        current_pose = self.localizer.getPose()
+
+        start = [
+            current_pose[0],
+            current_pose[1]
+        ]
+
+        destination = [
+            msg.pose.position.x,
+            msg.pose.position.y
+        ]
+
+        self.goal = self.planner.plan(
+            start,
+            destination
+        )
+
+        if not self.goal:
+            print("No valid path found.")
+            self.goal = None
+            return
+
+        print("Start position:", start)
+        print("Goal position:", destination)
+
+        if isinstance(self.controller, trajectoryController):
+            print("Number of waypoints:", len(self.goal))
+            self.publishPathOnRviz2(self.goal)
+
+        print("Starting navigation...")
 
     
     def timerCallback(self):
@@ -126,6 +165,25 @@ class decision_maker(Node):
         velocity, yaw_rate = self.controller.\
             vel_request(self.localizer.getPose(), self.goal, True)
 
+        # Limit the robot's speed in both directions
+        velocity = max(0.0, min(0.05, velocity))
+        yaw_rate = max(-0.3, min(0.3, yaw_rate))
+
+        # Rotate toward the waypoint before moving forward
+        if isinstance(self.controller, trajectoryController):
+
+            target = self.controller.lookFarFor(
+                self.localizer.getPose(),
+                self.goal
+            )
+
+            heading_error = calculate_angular_error(
+                self.localizer.getPose(),
+                target
+            )
+
+            if abs(heading_error) > 0.15:
+                velocity = 0.0
         
         vel_msg.linear.x=velocity
         vel_msg.angular.z=yaw_rate
