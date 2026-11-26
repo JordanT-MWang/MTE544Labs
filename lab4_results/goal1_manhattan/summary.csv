@@ -1,2 +1,2 @@
 heuristic,start_x,start_y,goal_x,goal_y,final_x,final_y,planned_waypoints,planned_length_m,actual_length_m,final_goal_error_m,final_waypoint_error_m,within_goal_0_10m,recorded_duration_s,odom_frame,goal_frame,plan_frame,extra_goals,changed_path_messages
-euclidean,,,,,,,0,,,,,,,odom,,,0,0
+manhattan,-1.4249998794547236,0.7659632368494033,-1.5,4.0,-1.474999670226765,3.934749706792218,67,3.3,3.2107511623176146,0.06987572720531793,0.09025029320838471,1,88.33200000000033,odom,map,map,0,0

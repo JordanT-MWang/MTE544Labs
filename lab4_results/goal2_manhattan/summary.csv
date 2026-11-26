@@ -1,0 +1,2 @@
+heuristic,start_x,start_y,goal_x,goal_y,final_x,final_y,planned_waypoints,planned_length_m,actual_length_m,final_goal_error_m,final_waypoint_error_m,within_goal_0_10m,recorded_duration_s,odom_frame,goal_frame,plan_frame,extra_goals,changed_path_messages
+manhattan,-1.4978506102592721,0.7310764838742912,-2.2,1.4,-2.1749399294230107,1.283916245362276,28,1.3500000000000005,1.240779294948898,0.11875792701169448,0.0910837744462722,0,89.45399999999972,odom,map,map,0,0

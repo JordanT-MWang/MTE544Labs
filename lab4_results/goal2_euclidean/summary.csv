@@ -1,0 +1,2 @@
+heuristic,start_x,start_y,goal_x,goal_y,final_x,final_y,planned_waypoints,planned_length_m,actual_length_m,final_goal_error_m,final_waypoint_error_m,within_goal_0_10m,recorded_duration_s,odom_frame,goal_frame,plan_frame,extra_goals,changed_path_messages
+euclidean,-1.4992629450282067,0.7306754360492657,-2.2,1.4,-2.1201760030591594,1.3018377135438097,28,1.3500000000000005,1.1195199481641633,0.12652155930875375,0.0914242352993285,0,180.8800000000001,odom,map,map,0,0
