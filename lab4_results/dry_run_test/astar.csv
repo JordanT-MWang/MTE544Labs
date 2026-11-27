@@ -1,0 +1,8 @@
+heuristic,start_col,start_row,goal_col,goal_row,search_seconds,waypoints,reached_goal_cell,status
+euclidean,140,142,246,129,0.018467132991645485,136,1,complete
+euclidean,144,142,205,161,0.01764969600480981,121,1,complete
+euclidean,143,142,217,104,0.01640468300320208,113,1,complete
+euclidean,144,142,181,95,0.010578724002698436,85,1,complete
+euclidean,143,142,242,168,0.03172702100710012,166,1,complete
+euclidean,143,142,189,157,0.010990467009833083,102,1,complete
+euclidean,143,142,271,118,0.030151081999065354,169,1,complete

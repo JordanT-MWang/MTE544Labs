@@ -1,0 +1,2 @@
+heuristic,start_col,start_row,goal_col,goal_row,search_seconds,waypoints,reached_goal_cell,status
+manhattan,141,142,246,147,0.013165648007998243,189,1,complete

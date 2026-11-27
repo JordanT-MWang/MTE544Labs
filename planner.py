@@ -29,7 +29,7 @@ class planner:
 
         self.m_utilites = mapManipulator(
             filename_=self.mapName,
-            laser_sig=0.35
+            laser_sig=0.55
         )
 
         self.costMap = self.m_utilites.make_likelihood_field()

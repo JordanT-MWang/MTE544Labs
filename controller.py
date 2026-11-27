@@ -64,12 +64,15 @@ class trajectoryController(controller):
 
 
     def lookFarFor(self, pose, listGoals):
-        
-        poseArray=np.array([pose[0], pose[1]]) 
-        listGoalsArray=np.array(listGoals)
+        poseArray = np.array([pose[0], pose[1]])
+        listGoalsArray = np.array(listGoals)
 
-        distanceSquared=np.sum((listGoalsArray-poseArray)**2,
-                               axis=1)
-        closestIndex=np.argmin(distanceSquared)
+        distanceSquared = np.sum((listGoalsArray - poseArray)**2, axis=1)
+        closestIndex = int(np.argmin(distanceSquared))
 
-        return listGoals[min(closestIndex + 1, len(listGoals) - 1)]
+        # Walk forward along the path until we reach self.lookAhead meters away
+        for i in range(closestIndex, len(listGoals)):
+            if np.linalg.norm(listGoalsArray[i] - poseArray) >= self.lookAhead:
+                return listGoals[i]
+
+        return listGoals[-1]

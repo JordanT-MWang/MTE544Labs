@@ -1,126 +1,147 @@
-import sys
-import time
-from utilities import Logger
+"""ROS 2 odometry + IMU localizer for MTE 544 Lab 4 (ported from Lab 3)."""
 
-from rclpy.time import Time
-
-from utilities import *
+import message_filters
+import numpy as np
+import rclpy
 from rclpy.node import Node
-from geometry_msgs.msg import Twist
-
-
-from rclpy.qos import QoSProfile
+from rclpy.qos import QoSProfile, ReliabilityPolicy, DurabilityPolicy, HistoryPolicy
 from nav_msgs.msg import Odometry as odom
-
 from sensor_msgs.msg import Imu
+
+from utilities import Logger, euler_from_quaternion, normalize_angle
 from kalman_filter import kalman_filter
 
-from rclpy import init, spin, spin_once
+rawSensors = 0
+kalmanFilter = 1
 
-import numpy as np
-import message_filters
+_sensor_qos = QoSProfile(
+    history=HistoryPolicy.KEEP_LAST,
+    depth=30,
+    reliability=ReliabilityPolicy.BEST_EFFORT,
+    durability=DurabilityPolicy.VOLATILE,
+)
+odom_qos = _sensor_qos
 
-
-
-rawSensors=0; kalmanFilter=1
-
-odom_qos=QoSProfile(reliability=2, durability=2, history=1, depth=10)
+DEFAULT_HEADERS = [
+    "odom_x", "odom_y", "odom_v", "odom_w",
+    "imu_ax", "imu_ay",
+    "kf_x", "kf_y", "kf_theta", "kf_w", "kf_v", "kf_ax", "kf_ay",
+    "stamp",
+]
 
 
 class localization(Node):
-    
-    def __init__(self, type, loggerName="robotPose.csv", loggerHeaders=["imu_ax", "imu_ay", "kf_ax", "kf_ay","kf_vx","kf_w","kf_x", "kf_y","stamp"]):
-
+    def __init__(self, type=kalmanFilter, dt=0.1,
+                 loggerName="robot_pose.csv", loggerHeaders=None,
+                 odom_topic="/odom", imu_topic="/imu"):
         super().__init__("localizer")
-        
-        
-        self.loc_logger=Logger( loggerName , loggerHeaders)
-        self.pose=None
-        
-        if type==rawSensors:
-            self.initRawSensors();
-        elif type==kalmanFilter:
-            self.initKalmanfilter()
-            self.kalmanInitialized = False
+        self.loc_logger = Logger(
+            loggerName, DEFAULT_HEADERS if loggerHeaders is None else loggerHeaders
+        )
+        self.pose = None
+        self.nominal_dt = float(dt)
+        self.last_stamp = None
+        self.have_initial_state = False
+
+        if type == rawSensors:
+            self.initRawSensors(odom_topic)
+        elif type == kalmanFilter:
+            self.initKalmanfilter(dt, odom_topic, imu_topic)
         else:
-            print("We don't have this type for localization", sys.stderr)
-            return            
-    
-        self.timelast=time.time()
-    
-    def initRawSensors(self):
-        self.create_subscription(odom, "/odom", self.odom_callback, qos_profile=odom_qos)
+            raise ValueError("Unknown localization type: " + str(type))
 
-    def initKalmanfilter(self):
-        
-        self.odom_sub=message_filters.Subscriber(self, odom, "/odom", qos_profile=odom_qos)
-        self.imu_sub=message_filters.Subscriber(self, Imu, "/imu", qos_profile=odom_qos)
-        
-        time_syncher=message_filters.ApproximateTimeSynchronizer([self.odom_sub, self.imu_sub], queue_size=10, slop=0.1)
-        
-        time_syncher.registerCallback(self.fusion_callback)
-        
-    
+    def initRawSensors(self, odom_topic="/odom"):
+        self.raw_sub = self.create_subscription(
+            odom, odom_topic, self.odom_callback, qos_profile=odom_qos
+        )
+
+    def initKalmanfilter(self, dt, odom_topic="/odom", imu_topic="/imu"):
+        # State: x = [x, y, theta, omega, v, vdot]
+        x = np.zeros(6)
+        Q = 0.5 * np.eye(6)
+        # Trust wheel twist (v, w) more than noisy hardware IMU linear accel (ax, ay)
+        R = np.diag([0.05, 0.05, 1.5, 1.5])
+        P = 0.5 * np.eye(6)
+        self.kf = kalman_filter(P, Q, R, x, dt)
+
+        self.odom_sub = message_filters.Subscriber(
+            self, odom, odom_topic, qos_profile=_sensor_qos
+        )
+        self.imu_sub = message_filters.Subscriber(
+            self, Imu, imu_topic, qos_profile=_sensor_qos
+        )
+        self.time_syncher = message_filters.ApproximateTimeSynchronizer(
+            [self.odom_sub, self.imu_sub], queue_size=30, slop=0.15
+        )
+        self.time_syncher.registerCallback(self.fusion_callback)
+
     def fusion_callback(self, odom_msg: odom, imu_msg: Imu):
+        measured_v = float(odom_msg.twist.twist.linear.x)
+        measured_w = float(odom_msg.twist.twist.angular.z)
+        measured_ax = float(imu_msg.linear_acceleration.x)
+        measured_ay = float(imu_msg.linear_acceleration.y)
+        z = np.array([measured_v, measured_w, measured_ax, measured_ay])
 
-        if not self.kalmanInitialized:
-            x=np.array([odom_msg.pose.pose.position.x,
-                        odom_msg.pose.pose.position.y,
-                        euler_from_quaternion(odom_msg.pose.pose.orientation),
-                        0,
-                        0,
-                        0])        
-            
-            # TODO PART 5 Put the Q and R matrices
-            # that you conclude from lab Three
-            Q=...
-            R=...
-            P=...
-                        
-            self.kf=kalman_filter(P,Q,R, x)
-            
-            self.kalmanInitialized = True
+        odom_x = float(odom_msg.pose.pose.position.x)
+        odom_y = float(odom_msg.pose.pose.position.y)
+        odom_theta = float(euler_from_quaternion(odom_msg.pose.pose.orientation))
+        stamp = (float(odom_msg.header.stamp.sec) +
+                 float(odom_msg.header.stamp.nanosec) * 1e-9)
 
-        
-        dt = time.time() - self.timelast
+        if self.last_stamp is not None and stamp <= self.last_stamp:
+            return
 
-        self.timelast=time.time()
+        if not self.have_initial_state:
+            self.kf.x = np.array([
+                odom_x, odom_y, odom_theta,
+                measured_w, measured_v, measured_ax,
+            ], dtype=float)
+            self.kf.update(z)
+            self.have_initial_state = True
+        else:
+            delta_t = stamp - self.last_stamp
+            self.kf.dt = (delta_t if 0.0 < delta_t <= 1.0
+                          else self.nominal_dt)
+            self.kf.predict()
+            self.kf.update(z)
 
+        self.last_stamp = stamp
+        xhat = self.kf.get_states()
+        self.pose = [
+            float(xhat[0]),
+            float(xhat[1]),
+            float(normalize_angle(xhat[2])),
+            odom_msg.header.stamp,
+        ]
 
-        z=np.array([odom_msg.twist.twist.linear.x,
-                    odom_msg.twist.twist.angular.z,
-                    imu_msg.linear_acceleration.x,
-                    imu_msg.linear_acceleration.y])
-        
-        self.kf.predict(dt)
-        self.kf.update(z)
-        
-        xhat=self.kf.get_states()
-        
-        self.pose=np.array([xhat[0],
-                            xhat[1],
-                            normalize_angle(xhat[2]),
-                            odom_msg.header.stamp])
-        
+        self.loc_logger.log_values([
+            odom_x, odom_y, measured_v, measured_w,
+            measured_ax, measured_ay,
+            float(xhat[0]), float(xhat[1]), float(xhat[2]),
+            float(xhat[3]), float(xhat[4]), float(xhat[5]),
+            float(xhat[3] * xhat[4]), stamp,
+        ])
+
     def odom_callback(self, pose_msg):
-        
-        self.pose=[ pose_msg.pose.pose.position.x,
-                    pose_msg.pose.pose.position.y,
-                    euler_from_quaternion(pose_msg.pose.pose.orientation),
-                    pose_msg.header.stamp]
-        
-        #self.loc_logger.log_values([self.pose[0], self.pose[1], self.pose[2], Time.from_msg(self.pose[3]).nanoseconds])
+        self.pose = [
+            pose_msg.pose.pose.position.x,
+            pose_msg.pose.pose.position.y,
+            euler_from_quaternion(pose_msg.pose.pose.orientation),
+            pose_msg.header.stamp,
+        ]
 
-        
     def getPose(self):
         return self.pose
 
 
-if __name__=="__main__":
-    
-    init()
-    
-    LOCALIZER=localization()
-    
-    
-    spin(LOCALIZER)
+if __name__ == "__main__":
+    rclpy.init()
+    node = localization(kalmanFilter, dt=0.1)
+    try:
+        rclpy.spin(node)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        node.destroy_node()
+        if rclpy.ok():
+            rclpy.shutdown()

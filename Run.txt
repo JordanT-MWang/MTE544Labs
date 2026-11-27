@@ -29,3 +29,17 @@ Lab4 code:
         python3 run_lab4.py --heuristic manhattan --trial goal4_manhattan
     plots:
         python3 plot_lab4.py --goals goal4
+
+live mapping:
+    # terminal 1: reset the odometry pose
+ros2 service call /reset_pose irobot_create_msgs/srv/ResetPose {}
+# terminal 2: run the SLAM
+ros2 launch turtlebot4_navigation slam.launch.py
+# terminal 3: view the results in RViz
+ros2 launch turtlebot4_viz view_robot.launch.py
+# terminal 4: move around the robot
+ros2 run teleop_twist_keyboard teleop_twist_keyboard
+# terminal 5: save the map
+ros2 run nav2_map_server map_saver_cli -f room
+
+source /opt/ros/humble/setup.bash
