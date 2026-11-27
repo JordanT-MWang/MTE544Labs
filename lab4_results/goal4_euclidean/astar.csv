@@ -1,0 +1,2 @@
+heuristic,start_col,start_row,goal_col,goal_row,search_seconds,waypoints,reached_goal_cell,status
+euclidean,139,73,130,43,0.009451649000766338,40,1,complete

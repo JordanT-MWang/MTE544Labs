@@ -77,6 +77,7 @@ class planner:
         )
 
         # Check whether a complete path was found
+        #maybe if not pixel_path or tuple(pixel_path[-1]) != tuple(endPose):
         if not pixel_path or pixel_path[-1] != endPose:
             print("No valid path found")
             return []

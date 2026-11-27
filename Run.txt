@@ -1,0 +1,31 @@
+Simulation run command:
+    ros2 launch turtlebot3_gazebo turtlebot3_house.launch.py
+map making command:
+    Terminal 1:
+
+        ros2 launch slam_toolbox online_sync_launch.py
+    Terminal 2:
+        unset GTK_PATH
+        ros2 launch turtlebot3_bringup rviz2.launch.py
+    
+Telelop:
+    ros2 run turtlebot3_teleop teleop_keyboard
+
+Saving map:
+    ros2 run nav2_map_server map_saver_cli -f room_test
+
+looking at map:
+    unset GTK_PATH
+    eog room_test.pgm
+
+Lab4 code:
+    publish map:
+        python3 mapPublisher.py
+    Rviz;
+        unset GTK_PATH
+        rviz2 -d pathPlanner.rviz
+    Noah's code:
+        python3 run_lab4.py --heuristic euclidean --trial goal1_euclidean
+        python3 run_lab4.py --heuristic manhattan --trial goal4_manhattan
+    plots:
+        python3 plot_lab4.py --goals goal4
